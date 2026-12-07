@@ -1,0 +1,92 @@
+{
+  "scenes": [
+    {
+      "key": "village",
+      "title": "The Village",
+      "visual": "village",
+      "mood": "calm",
+      "minDur": 5,
+      "narration": "A little boy crosses a river every day to reach his school, four kilometres away."
+    },
+    {
+      "key": "school",
+      "title": "Friends Leave Ahead",
+      "visual": "school",
+      "mood": "calm",
+      "minDur": 5,
+      "narration": "In the rainy season, the river overflows, adding two more kilometres. One evening, his friends leave ahead of him."
+    },
+    {
+      "key": "walk",
+      "title": "The Walk Home",
+      "visual": "walk",
+      "mood": "suspense",
+      "minDur": 3.5,
+      "narration": "Lunchbox in hand, he heads home."
+    },
+    {
+      "key": "river",
+      "title": "The River",
+      "visual": "approach",
+      "mood": "suspense",
+      "minDur": 5,
+      "narration": "But heavy rain has deepened the river. Thinking it's an ordinary day, he steps in."
+    },
+    {
+      "key": "swept",
+      "title": "Swept Away",
+      "visual": "swept",
+      "mood": "tension",
+      "minDur": 5,
+      "narration": "Suddenly, the current sweeps his legs away. He is carried off, still clutching his lunchbox."
+    },
+    {
+      "key": "grass",
+      "title": "The Grass",
+      "visual": "grass",
+      "mood": "tension",
+      "minDur": 4,
+      "narration": "His hand catches a patch of grass. He holds on tight, believing he is safe."
+    },
+    {
+      "key": "roots",
+      "title": "The Roots Tear",
+      "visual": "roots",
+      "mood": "tension",
+      "minDur": 4,
+      "narration": "But the current keeps pulling. The roots begin to tear. His strength is almost gone."
+    },
+    {
+      "key": "rescue",
+      "title": "The Rescue",
+      "visual": "rescue",
+      "mood": "hope",
+      "minDur": 6,
+      "narration": "Just then, a passing stranger notices him. He rushes to the bank and reaches out his hand."
+    },
+    {
+      "key": "safe",
+      "title": "Safe on the Bank",
+      "visual": "safe",
+      "mood": "emotional",
+      "minDur": 6,
+      "narration": "He pulls the boy to safety. Frightened, exhausted, but alive. The man comforts him, and calls for help."
+    },
+    {
+      "key": "hands",
+      "title": "One Hand",
+      "visual": "hands",
+      "mood": "finale",
+      "minDur": 4,
+      "narration": "Sometimes, one hand is all it takes to save a life."
+    },
+    {
+      "key": "endcard",
+      "title": "Aqua Slash",
+      "visual": "endcard",
+      "mood": "finale",
+      "minDur": 6.0,
+      "narration": "Aqua Slash. Water safety is everyone's responsibility."
+    }
+  ]
+}

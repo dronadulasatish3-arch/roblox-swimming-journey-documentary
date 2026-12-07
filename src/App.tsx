@@ -3,6 +3,7 @@ import { Compositor } from './engine/compositor';
 import { Player, type PlayerState } from './engine/player';
 import { SCENES, TOTAL_DURATION, FPS } from './engine/scenes';
 import { encodeScene, muxScenes, pickCodecs, webCodecsSupported, type EncodedScene } from './engine/exporter';
+import { HandStoryPlayer } from './components/HandStoryPlayer';
 
 const THUMB_T = [14, 6.4, 22, 11, 27, 17, 16, 4];
 
@@ -41,6 +42,7 @@ export default function App() {
   const [exporting, setExporting] = useState(false);
   const [quality, setQuality] = useState<1080 | 720>(1080);
   const [watch, setWatch] = useState<number | null>(null);
+  const [story, setStory] = useState<'journey' | 'hand'>('journey');
   const supported = webCodecsSupported();
 
   const setJob = (id: number, j: Partial<Job>) => setJobs((o) => ({ ...o, [id]: { ...(o[id] ?? idle), ...j } }));
@@ -258,6 +260,28 @@ export default function App() {
         </div>
       </header>
 
+      <nav className="relative mx-auto mt-6 flex max-w-7xl flex-wrap gap-2 px-6">
+        <button
+          onClick={() => setStory('journey')}
+          className={`rounded-xl px-4 py-2.5 text-sm font-extrabold transition ${
+            story === 'journey' ? 'bg-sky-500 text-white shadow-lg shadow-sky-900/40' : 'border border-white/15 bg-white/[0.04] text-slate-300 hover:bg-white/10'
+          }`}
+        >
+          🏊 Story 1: My Journey in Swimming
+        </button>
+        <button
+          onClick={() => {
+            playerRef.current?.pause();
+            setStory('hand');
+          }}
+          className={`rounded-xl px-4 py-2.5 text-sm font-extrabold transition ${
+            story === 'hand' ? 'bg-sky-500 text-white shadow-lg shadow-sky-900/40' : 'border border-white/15 bg-white/[0.04] text-slate-300 hover:bg-white/10'
+          }`}
+        >
+          🌊 Story 2: The Hand in the Water + Prompt Maker
+        </button>
+      </nav>
+
       {!supported && (
         <div className="relative mx-auto mt-6 max-w-7xl rounded-xl border border-amber-400/40 bg-amber-400/10 px-5 py-4 text-sm text-amber-100">
           Your browser doesn’t support the WebCodecs video encoder needed to create MP4 files. Live preview still works. For MP4 export please open this page in a recent
@@ -272,6 +296,8 @@ export default function App() {
 
       {/* ---------------- player ---------------- */}
       <main className="relative mx-auto max-w-7xl px-6 pb-24 pt-6">
+        {story === 'hand' && <HandStoryPlayer />}
+        <div className={story === 'journey' ? '' : 'hidden'}>
         <section className="overflow-hidden rounded-2xl border border-white/10 bg-black shadow-2xl shadow-sky-900/30">
           <div className="relative aspect-video w-full bg-black">
             <canvas ref={canvasRef} className="h-full w-full" />
@@ -508,6 +534,7 @@ export default function App() {
             while a scene is rendering.
           </p>
         </footer>
+        </div>
       </main>
     </div>
   );
