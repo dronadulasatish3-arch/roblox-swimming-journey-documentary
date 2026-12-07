@@ -11,6 +11,9 @@ import { webCodecsSupported } from '../engine/exporter';
 
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
+const VISUAL_OPTS = ['village', 'school', 'walk', 'approach', 'swept', 'grass', 'roots', 'rescue', 'safe', 'hands', 'endcard'];
+const MOOD_OPTS = ['calm', 'suspense', 'tension', 'hope', 'emotional', 'finale'];
+
 const PRESETS = [
   {
     title: 'Never Swim Alone',
@@ -42,8 +45,12 @@ export function HandStoryPlayer() {
   const [muted, setMuted] = useState(false);
   const [voiceover, setVoiceover] = useState(true);
 
-  const [promptTitle, setPromptTitle] = useState('');
-  const [promptText, setPromptText] = useState('');
+  const [aiInput, setAiInput] = useState('');
+  const [aiKey, setAiKey] = useState(() => (typeof window !== 'undefined' ? localStorage.getItem('rodblox-gemini-key') || '' : ''));
+  const [showKey, setShowKey] = useState(false);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiLog, setAiLog] = useState<string | null>(null);
+  const [editingIdx, setEditingIdx] = useState<number | null>(null);
 
   const [exporting, setExporting] = useState(false);
   const [expProg, setExpProg] = useState(0);
@@ -83,7 +90,14 @@ export function HandStoryPlayer() {
       stopAudio();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scenes]);
+  }, [scenes, idx]);
+
+  const invalidateMp4 = () => {
+    if (mp4Url) {
+      URL.revokeObjectURL(mp4Url);
+      setMp4Url(null);
+    }
+  };
 
   const playAt = async (sceneIdx: number, fromSec: number, playFilm: boolean) => {
     const my = ++tokenRef.current;
@@ -114,7 +128,6 @@ export function HandStoryPlayer() {
     src.start(0, Math.min(fromSec, Math.max(0, buf.duration - 0.05)));
     srcRef.current = src;
 
-    // For custom prompt scenes without pre-generated MP3, speak via browser Web Speech API
     if (voiceover && !sc.voUrl && !muted && fromSec < 0.8 && 'speechSynthesis' in window) {
       const utt = new SpeechSynthesisUtterance(sc.narration);
       utt.rate = 1.02;
@@ -163,19 +176,155 @@ export function HandStoryPlayer() {
     if (next && 'speechSynthesis' in window) window.speechSynthesis.cancel();
   };
 
-  const handleGeneratePromptStory = () => {
-    if (!promptText.trim()) return;
-    pause();
-    const built = buildCustomStoryFromPrompt(promptTitle.trim() || 'Custom Aqua Slash Story', promptText);
+  const applyLocalAI = (cmd: string): boolean => {
+    const low = cmd.toLowerCase().trim();
+
+    // 1. Rename story
+    const renameM = cmd.match(/(?:rename|title)\s+(?:story\s+)?(?:to\s+)?["']?(.+?)["']?$/i);
+    if (renameM) {
+      setStoryTitle(renameM[1].toUpperCase());
+      setAiLog(`Renamed story to "${renameM[1].toUpperCase()}".`);
+      return true;
+    }
+
+    // 2. Delete scene N
+    const delM = low.match(/(?:delete|remove)\s+scene\s+(\d+)/);
+    if (delM) {
+      const n = parseInt(delM[1], 10) - 1;
+      if (n >= 0 && n < scenes.length && scenes.length > 1) {
+        const next = scenes.filter((_, i) => i !== n);
+        setScenes(next);
+        setIdx(Math.min(idx, next.length - 1));
+        invalidateMp4();
+        setAiLog(`Removed Scene ${n + 1}.`);
+        return true;
+      }
+    }
+
+    // 3. Edit scene N narration / mood / visual / duration
+    const scM = cmd.match(/scene\s+(\d+)/i);
+    if (scM && /(change|set|make|edit|update|narration|mood|visual|duration|text)/i.test(cmd)) {
+      const n = parseInt(scM[1], 10) - 1;
+      if (n >= 0 && n < scenes.length) {
+        const next = [...scenes];
+        const target = { ...next[n] };
+        let changed = false;
+
+        const moodHit = MOOD_OPTS.find((m) => low.includes(m));
+        if (moodHit) {
+          target.mood = moodHit;
+          changed = true;
+        }
+        const visHit = VISUAL_OPTS.find((v) => low.includes(v));
+        if (visHit) {
+          target.visual = visHit;
+          changed = true;
+        }
+        const durHit = low.match(/(\d+(?:\.\d+)?)\s*s/);
+        if (durHit) {
+          target.dur = Math.max(3, Math.min(20, parseFloat(durHit[1])));
+          changed = true;
+        }
+        const narrM = cmd.match(/(?:narration|text|say|to)\s*[:=]?\s*["'](.+?)["']$/i) || cmd.match(/(?:narration|text)\s+to\s+(.+)$/i);
+        if (narrM) {
+          target.narration = narrM[1].trim();
+          target.voUrl = undefined;
+          changed = true;
+        }
+        if (changed) {
+          next[n] = target;
+          setScenes(next);
+          setIdx(n);
+          invalidateMp4();
+          setAiLog(`Updated Scene ${n + 1} (${target.visual}, ${target.mood}, ${target.dur}s).`);
+          return true;
+        }
+      }
+    }
+
+    // 4. Add a scene
+    const addM = cmd.match(/(?:add|append)\s+(?:a\s+)?scene\s*(?:about|saying|:)?\s*(.+)$/i);
+    if (addM) {
+      const added = buildCustomStoryFromPrompt(storyTitle, addM[1])[0];
+      added.key = `custom-${Date.now()}`;
+      added.title = `Scene ${scenes.length + 1}`;
+      setScenes([...scenes, added]);
+      invalidateMp4();
+      setAiLog(`Added Scene ${scenes.length + 1}: "${added.narration}".`);
+      return true;
+    }
+
+    // 5. Otherwise generate a brand new story from the prompt
+    const built = buildCustomStoryFromPrompt('CUSTOM AI STORY', cmd);
     setScenes(built);
-    setStoryTitle((promptTitle.trim() || 'CUSTOM STORY').toUpperCase());
+    setStoryTitle('CUSTOM AI STORY');
     setIdx(0);
     setT(0);
-    if (mp4Url) {
-      URL.revokeObjectURL(mp4Url);
-      setMp4Url(null);
-    }
+    invalidateMp4();
+    setAiLog(`Generated ${built.length} animated scenes from your prompt!`);
     setTimeout(() => void playAt(0, 0, true), 60);
+    return true;
+  };
+
+  const runAI = async () => {
+    const prompt = aiInput.trim();
+    if (!prompt || aiBusy) return;
+    pause();
+    setAiBusy(true);
+    setAiLog(null);
+
+    if (aiKey.trim()) {
+      try {
+        localStorage.setItem('rodblox-gemini-key', aiKey.trim());
+        const sys = `You are the Rodblox Videos AI Director. Given the current story title "${storyTitle}" and scenes JSON, plus the user's request, return ONLY valid JSON: {"title": string, "scenes": [{"key": string, "title": string, "visual": one of ${VISUAL_OPTS.join(',')}, "mood": one of ${MOOD_OPTS.join(',')}, "dur": number (4..10), "narration": string}]}. Keep existing scenes if the user only asked to edit one scene, or create a brand new 4-8 scene story if they asked for a new story.`;
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(aiKey.trim())}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{ role: 'user', parts: [{ text: `${sys}\n\nCurrent scenes:\n${JSON.stringify(scenes.map(({ voUrl: _v, ...rest }) => rest))}\n\nUser request:\n${prompt}` }] }],
+              generationConfig: { responseMimeType: 'application/json' },
+            }),
+          },
+        );
+        if (!res.ok) throw new Error(`Gemini API ${res.status}`);
+        const data = await res.json();
+        const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+        const parsed = JSON.parse(raw) as { title?: string; scenes?: HandScene[] };
+        if (parsed.scenes && parsed.scenes.length > 0) {
+          const normalized = parsed.scenes.map((s, i) => ({
+            key: s.key || `ai-${i + 1}`,
+            title: s.title || `Scene ${i + 1}`,
+            visual: VISUAL_OPTS.includes(s.visual) ? s.visual : 'village',
+            mood: MOOD_OPTS.includes(s.mood) ? s.mood : 'calm',
+            dur: Math.max(3.5, Math.min(15, Number(s.dur) || 5.5)),
+            narration: s.narration || '',
+          }));
+          setScenes(normalized);
+          if (parsed.title) setStoryTitle(parsed.title.toUpperCase());
+          setIdx(0);
+          setT(0);
+          invalidateMp4();
+          setAiLog(`Gemini AI updated your video (${normalized.length} scenes)!`);
+          setAiBusy(false);
+          return;
+        }
+      } catch (e) {
+        setAiLog(`Gemini key error (${e instanceof Error ? e.message : 'failed'}) — used built-in AI instead.`);
+      }
+    }
+
+    applyLocalAI(prompt);
+    setAiBusy(false);
+  };
+
+  const updateScene = (i: number, patch: Partial<HandScene>) => {
+    const next = [...scenes];
+    next[i] = { ...next[i], ...patch };
+    if (patch.narration !== undefined) next[i].voUrl = undefined;
+    setScenes(next);
+    invalidateMp4();
   };
 
   const resetOriginalStory = () => {
@@ -184,10 +333,8 @@ export function HandStoryPlayer() {
     setStoryTitle('THE HAND IN THE WATER');
     setIdx(0);
     setT(0);
-    if (mp4Url) {
-      URL.revokeObjectURL(mp4Url);
-      setMp4Url(null);
-    }
+    setAiLog('Restored original "The Hand in the Water" story.');
+    invalidateMp4();
   };
 
   const downloadMp4 = async () => {
@@ -208,10 +355,17 @@ export function HandStoryPlayer() {
     setExpProg(0);
     setExpLabel('Starting MP4 export…');
     try {
-      const blob = await exportHandScenesToMp4(scenes, 1280, 720, voiceover, (f, l) => {
-        setExpProg(f);
-        setExpLabel(l);
-      }, cancelRef);
+      const blob = await exportHandScenesToMp4(
+        scenes,
+        1280,
+        720,
+        voiceover,
+        (f, l) => {
+          setExpProg(f);
+          setExpLabel(l);
+        },
+        cancelRef,
+      );
       const url = URL.createObjectURL(blob);
       setMp4Url(url);
       const a = document.createElement('a');
@@ -310,36 +464,56 @@ export function HandStoryPlayer() {
         </div>
       </section>
 
-      {/* Custom Prompt Story Maker */}
+      {/* Unified AI Video Studio Assistant */}
       <section className="rounded-2xl border border-sky-400/30 bg-gradient-to-br from-[#0a1b36] to-[#07101f] p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <span className="rounded-full bg-sky-500/20 px-3 py-1 text-[11px] font-extrabold tracking-widest text-sky-300">PROMPT STORY GENERATOR</span>
-            <h2 className="mt-2 text-2xl font-black">Make Another Story from Any Prompt</h2>
+            <span className="rounded-full bg-sky-500/20 px-3 py-1 text-[11px] font-extrabold tracking-widest text-sky-300">RODBLOX VIDEOS · AI DIRECTOR</span>
+            <h2 className="mt-2 text-2xl font-black">One AI to Create or Edit Any Video</h2>
             <p className="mt-1 text-sm text-slate-300">
-              Type any water-safety or swimming story prompt below. The web app automatically turns each sentence into an animated scene with voiceover, music, subtitles, and MP4 download.
+              Ask the AI to create a brand-new story from a prompt, OR edit any scene (e.g. <em>&ldquo;Change scene 2 mood to tension&rdquo;</em>,{' '}
+              <em>&ldquo;Change scene 1 narration to &lsquo;...&rsquo;&rdquo;</em>, <em>&ldquo;Delete scene 4&rdquo;</em>, <em>&ldquo;Add scene about lifeguard rescue&rdquo;</em>).
             </p>
           </div>
-          {scenes !== HAND_SCENES && (
-            <button onClick={resetOriginalStory} className="rounded-lg border border-white/15 px-3 py-1.5 text-xs font-bold text-slate-200 hover:bg-white/10">
-              ↺ Back to "The Hand in the Water"
+          <div className="flex flex-wrap gap-2">
+            <button onClick={() => setShowKey(!showKey)} className="rounded-lg border border-white/15 px-3 py-1.5 text-xs font-bold text-slate-300 hover:bg-white/10">
+              {aiKey ? '🔑 Gemini Key Set' : '🔑 Add Gemini API Key (Optional)'}
             </button>
-          )}
+            {scenes !== HAND_SCENES && (
+              <button onClick={resetOriginalStory} className="rounded-lg border border-white/15 px-3 py-1.5 text-xs font-bold text-slate-200 hover:bg-white/10">
+                ↺ Reset Story
+              </button>
+            )}
+          </div>
         </div>
 
+        {showKey && (
+          <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-white/10 bg-black/30 p-3">
+            <input
+              type="password"
+              placeholder="Paste optional Gemini API key (stored only in your browser)"
+              value={aiKey}
+              onChange={(e) => setAiKey(e.target.value)}
+              className="min-w-[240px] flex-1 rounded-lg border border-white/15 bg-black/40 px-3 py-1.5 text-xs text-white focus:border-sky-400 focus:outline-none"
+            />
+            <button
+              onClick={() => {
+                localStorage.setItem('rodblox-gemini-key', aiKey.trim());
+                setShowKey(false);
+              }}
+              className="rounded-lg bg-sky-500 px-3 py-1.5 text-xs font-bold text-white"
+            >
+              Save Key
+            </button>
+          </div>
+        )}
+
         <div className="mt-4 grid gap-3">
-          <input
-            type="text"
-            placeholder="Story Title (e.g., Never Swim Alone)"
-            value={promptTitle}
-            onChange={(e) => setPromptTitle(e.target.value)}
-            className="w-full rounded-xl border border-white/15 bg-black/30 px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:border-sky-400 focus:outline-none"
-          />
           <textarea
             rows={3}
-            placeholder="Write your story prompt or script sentences here..."
-            value={promptText}
-            onChange={(e) => setPromptText(e.target.value)}
+            placeholder='Try: "A swimmer gets caught in a rip current, stays calm, floats on his back, and is rescued by a lifeguard." OR "Change scene 2 mood to tension and visual to swept"'
+            value={aiInput}
+            onChange={(e) => setAiInput(e.target.value)}
             className="w-full rounded-xl border border-white/15 bg-black/30 px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:border-sky-400 focus:outline-none"
           />
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -347,51 +521,119 @@ export function HandStoryPlayer() {
               {PRESETS.map((p) => (
                 <button
                   key={p.title}
-                  onClick={() => {
-                    setPromptTitle(p.title);
-                    setPromptText(p.prompt);
-                  }}
+                  onClick={() => setAiInput(p.prompt)}
                   className="rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold text-slate-300 hover:bg-white/10"
                 >
-                  Use preset: {p.title}
+                  Preset: {p.title}
                 </button>
               ))}
             </div>
             <button
-              onClick={handleGeneratePromptStory}
-              disabled={!promptText.trim() || exporting}
+              onClick={() => void runAI()}
+              disabled={!aiInput.trim() || aiBusy || exporting}
               className="rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 px-5 py-2.5 text-sm font-extrabold text-white shadow-lg transition hover:brightness-110 disabled:opacity-40"
             >
-              ✨ Generate & Play Story
+              {aiBusy ? '🤖 Thinking…' : '🤖 Run AI'}
             </button>
           </div>
+          {aiLog && <p className="text-xs font-semibold text-emerald-300">{aiLog}</p>}
         </div>
       </section>
 
-      {/* Scene List */}
+      {/* Editable Scene Cards */}
       <section>
-        <h3 className="mb-4 text-xl font-extrabold">
-          Scenes ({scenes.length}) — {storyTitle}
-        </h3>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <h3 className="text-xl font-extrabold">
+            Scenes ({scenes.length}) — {storyTitle}
+          </h3>
+          <button
+            onClick={() => {
+              const next = [...scenes, { key: `custom-${Date.now()}`, title: `Scene ${scenes.length + 1}`, visual: 'rescue', mood: 'hope', dur: 5.5, narration: 'New scene narration.' }];
+              setScenes(next);
+              setEditingIdx(next.length - 1);
+              invalidateMp4();
+            }}
+            className="rounded-lg border border-sky-400/40 bg-sky-500/15 px-3 py-1.5 text-xs font-bold text-sky-200 hover:bg-sky-500/25"
+          >
+            + Add Scene
+          </button>
+        </div>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {scenes.map((s, i) => (
-            <button
-              key={s.key + i}
-              onClick={() => void playAt(i, 0, false)}
-              className={`rounded-2xl border p-4 text-left transition hover:-translate-y-0.5 ${
-                i === idx ? 'border-sky-400 bg-sky-500/10' : 'border-white/10 bg-[#07101f] hover:border-sky-400/40'
-              }`}
-            >
-              <div className="flex items-center justify-between">
-                <span className="rounded bg-sky-500/20 px-2 py-0.5 text-[10px] font-extrabold tracking-widest text-sky-300">
-                  SCENE {i + 1} · {s.visual.toUpperCase()}
-                </span>
-                <span className="font-mono text-xs text-slate-400">{s.dur.toFixed(1)}s</span>
+          {scenes.map((s, i) => {
+            const isEdit = editingIdx === i;
+            return (
+              <div
+                key={s.key + i}
+                className={`rounded-2xl border p-4 transition ${
+                  i === idx ? 'border-sky-400 bg-sky-500/10' : 'border-white/10 bg-[#07101f]'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="rounded bg-sky-500/20 px-2 py-0.5 text-[10px] font-extrabold tracking-widest text-sky-300">
+                    SCENE {i + 1} · {s.visual.toUpperCase()}
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button onClick={() => void playAt(i, 0, false)} className="rounded bg-white/10 px-2 py-0.5 text-[11px] font-bold hover:bg-white/20">
+                      ▶ Play
+                    </button>
+                    <button onClick={() => setEditingIdx(isEdit ? null : i)} className="rounded bg-white/10 px-2 py-0.5 text-[11px] font-bold hover:bg-white/20">
+                      {isEdit ? 'Done' : 'Edit'}
+                    </button>
+                  </div>
+                </div>
+
+                {isEdit ? (
+                  <div className="mt-3 space-y-2 text-xs">
+                    <input
+                      value={s.title}
+                      onChange={(e) => updateScene(i, { title: e.target.value })}
+                      className="w-full rounded border border-white/15 bg-black/40 px-2 py-1 text-white"
+                      placeholder="Scene title"
+                    />
+                    <textarea
+                      rows={2}
+                      value={s.narration}
+                      onChange={(e) => updateScene(i, { narration: e.target.value })}
+                      className="w-full rounded border border-white/15 bg-black/40 px-2 py-1 text-white"
+                    />
+                    <div className="grid grid-cols-3 gap-1.5">
+                      <select value={s.visual} onChange={(e) => updateScene(i, { visual: e.target.value })} className="rounded border border-white/15 bg-black/60 px-1.5 py-1 text-white">
+                        {VISUAL_OPTS.map((v) => (
+                          <option key={v} value={v}>
+                            {v}
+                          </option>
+                        ))}
+                      </select>
+                      <select value={s.mood} onChange={(e) => updateScene(i, { mood: e.target.value })} className="rounded border border-white/15 bg-black/60 px-1.5 py-1 text-white">
+                        {MOOD_OPTS.map((m) => (
+                          <option key={m} value={m}>
+                            {m}
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        type="number"
+                        min={3}
+                        max={20}
+                        step={0.5}
+                        value={s.dur}
+                        onChange={(e) => updateScene(i, { dur: Math.max(3, parseFloat(e.target.value) || 5) })}
+                        className="rounded border border-white/15 bg-black/40 px-2 py-1 text-white"
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <div className="mt-2 font-extrabold text-white">{s.title}</div>
+                    <p className="mt-1 line-clamp-2 text-xs text-slate-300">{s.narration}</p>
+                    <p className="mt-2 font-mono text-[11px] text-slate-500">
+                      {s.mood} · {s.dur.toFixed(1)}s
+                    </p>
+                  </>
+                )}
               </div>
-              <div className="mt-2 font-extrabold text-white">{s.title}</div>
-              <p className="mt-1 line-clamp-2 text-xs text-slate-300">{s.narration}</p>
-            </button>
-          ))}
+            );
+          })}
         </div>
       </section>
     </div>

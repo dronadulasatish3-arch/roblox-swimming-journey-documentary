@@ -247,8 +247,8 @@ export default function App() {
           </svg>
           <div>
             <p className="text-xs font-semibold tracking-[0.35em] text-sky-300">AQUA SLASH PRESENTS</p>
-            <h1 className="text-xl font-extrabold tracking-wide sm:text-3xl">MY JOURNEY IN SWIMMING</h1>
-            <p className="text-xs tracking-[0.3em] text-slate-400 sm:text-sm">FROM A STUDENT TO A FOUNDER</p>
+            <h1 className="text-xl font-extrabold tracking-wide sm:text-3xl">RODBLOX VIDEOS</h1>
+            <p className="text-xs tracking-[0.3em] text-slate-400 sm:text-sm">AI STORY &amp; 3D DOCUMENTARY STUDIO</p>
           </div>
         </div>
         <div className="flex flex-wrap gap-2 text-xs font-semibold">
@@ -278,7 +278,7 @@ export default function App() {
             story === 'hand' ? 'bg-sky-500 text-white shadow-lg shadow-sky-900/40' : 'border border-white/15 bg-white/[0.04] text-slate-300 hover:bg-white/10'
           }`}
         >
-          🌊 Story 2: The Hand in the Water + Prompt Maker
+          🤖 Story 2 &amp; AI Video Studio
         </button>
       </nav>
 
