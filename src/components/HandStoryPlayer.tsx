@@ -6,6 +6,7 @@ import {
   renderHandAudio,
   renderHandFrame,
   type HandScene,
+  type StoryStyle,
 } from '../hand/handEngine';
 import { webCodecsSupported } from '../engine/exporter';
 
@@ -13,6 +14,14 @@ const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).p
 
 const VISUAL_OPTS = ['village', 'school', 'walk', 'approach', 'swept', 'grass', 'roots', 'rescue', 'safe', 'hands', 'endcard'];
 const MOOD_OPTS = ['calm', 'suspense', 'tension', 'hope', 'emotional', 'finale'];
+const STYLE_OPTS: { id: StoryStyle; label: string }[] = [
+  { id: 'classic', label: 'Same Style (Classic)' },
+  { id: 'sunset', label: 'Golden Sunset' },
+  { id: 'storm', label: 'Stormy Drama' },
+  { id: 'night', label: 'Midnight Night' },
+  { id: 'daylight', label: 'Crisp Daylight' },
+  { id: 'vintage', label: 'Vintage Cinema' },
+];
 
 const PRESETS = [
   {
@@ -44,6 +53,7 @@ export function HandStoryPlayer() {
   const [film, setFilm] = useState(false);
   const [muted, setMuted] = useState(false);
   const [voiceover, setVoiceover] = useState(true);
+  const [style, setStyle] = useState<StoryStyle>('classic');
 
   const [aiInput, setAiInput] = useState('');
   const [aiKey, setAiKey] = useState(() => (typeof window !== 'undefined' ? localStorage.getItem('rodblox-gemini-key') || '' : ''));
@@ -80,7 +90,7 @@ export function HandStoryPlayer() {
     if (!cv || !sc) return;
     const ctx = cv.getContext('2d', { alpha: false });
     if (!ctx) return;
-    renderHandFrame(ctx, cv.width, cv.height, sc, sec);
+    renderHandFrame(ctx, cv.width, cv.height, sc, sec, style);
   };
 
   useEffect(() => {
@@ -90,7 +100,7 @@ export function HandStoryPlayer() {
       stopAudio();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scenes, idx]);
+  }, [scenes, idx, style]);
 
   const invalidateMp4 = () => {
     if (mp4Url) {
@@ -178,6 +188,17 @@ export function HandStoryPlayer() {
 
   const applyLocalAI = (cmd: string): boolean => {
     const low = cmd.toLowerCase().trim();
+
+    // 0. Style change command (or keep same style)
+    if (/(style|look|grade|color|filter|sunset|storm|night|daylight|vintage|classic|same style)/i.test(low) && !/scene\s+\d+/i.test(low) && cmd.split(/\s+/).length <= 8) {
+      const hit = STYLE_OPTS.find((s) => low.includes(s.id) || (s.id === 'classic' && low.includes('same')));
+      if (hit) {
+        setStyle(hit.id);
+        invalidateMp4();
+        setAiLog(`Video style set to "${hit.label}".`);
+        return true;
+      }
+    }
 
     // 1. Rename story
     const renameM = cmd.match(/(?:rename|title)\s+(?:story\s+)?(?:to\s+)?["']?(.+?)["']?$/i);
@@ -365,6 +386,7 @@ export function HandStoryPlayer() {
           setExpLabel(l);
         },
         cancelRef,
+        style,
       );
       const url = URL.createObjectURL(blob);
       setMp4Url(url);
@@ -398,6 +420,21 @@ export function HandStoryPlayer() {
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
+            <select
+              value={style}
+              onChange={(e) => {
+                setStyle(e.target.value as StoryStyle);
+                invalidateMp4();
+              }}
+              aria-label="Video Style"
+              className="rounded-lg border border-white/15 bg-black/50 px-3 py-1.5 text-xs font-bold text-sky-200 focus:border-sky-400 focus:outline-none"
+            >
+              {STYLE_OPTS.map((s) => (
+                <option key={s.id} value={s.id}>
+                  🎨 {s.label}
+                </option>
+              ))}
+            </select>
             <button onClick={() => setShowKey(!showKey)} className="rounded-lg border border-white/15 px-3 py-1.5 text-xs font-bold text-slate-300 hover:bg-white/10">
               {aiKey ? '🔑 Gemini Key Set' : '🔑 Add Gemini API Key (Optional)'}
             </button>
