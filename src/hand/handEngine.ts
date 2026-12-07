@@ -16,6 +16,8 @@ import voSafe from '../assets/hand_vo/safe.mp3';
 import voHands from '../assets/hand_vo/hands.mp3';
 import voEndcard from '../assets/hand_vo/endcard.mp3';
 
+export type StoryStyle = 'classic' | 'sunset' | 'storm' | 'night' | 'daylight' | 'vintage';
+
 export interface HandScene {
   key: string;
   title: string;
@@ -68,10 +70,38 @@ export function getHandEnv() {
   return { chars: charsCache };
 }
 
-export function renderHandFrame(ctx: CanvasRenderingContext2D, W: number, H: number, scene: HandScene, t: number) {
+export function renderHandFrame(
+  ctx: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  scene: HandScene,
+  t: number,
+  style: StoryStyle = 'classic',
+) {
   const E = getHandEnv();
   const cues = [{ start: 0.25, end: Math.max(1.2, scene.dur - 0.25), text: scene.narration }];
   const res = renderFrame(ctx, W, H, 'h', { visual: scene.visual, dur: scene.dur, title: scene.title }, t, E, cues, true);
+  if (style !== 'classic') {
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    if (style === 'sunset') {
+      ctx.fillStyle = 'rgba(255, 120, 40, 0.16)';
+      ctx.fillRect(0, 0, W, H);
+    } else if (style === 'storm') {
+      ctx.fillStyle = 'rgba(20, 45, 85, 0.26)';
+      ctx.fillRect(0, 0, W, H);
+    } else if (style === 'night') {
+      ctx.fillStyle = 'rgba(8, 16, 48, 0.36)';
+      ctx.fillRect(0, 0, W, H);
+    } else if (style === 'daylight') {
+      ctx.fillStyle = 'rgba(210, 240, 255, 0.12)';
+      ctx.fillRect(0, 0, W, H);
+    } else if (style === 'vintage') {
+      ctx.fillStyle = 'rgba(180, 130, 70, 0.2)';
+      ctx.fillRect(0, 0, W, H);
+    }
+    ctx.restore();
+  }
   res.burn();
 }
 
@@ -187,6 +217,7 @@ export async function exportHandScenesToMp4(
   withVo: boolean,
   onProgress: (frac: number, label: string) => void,
   cancel: { current: boolean },
+  style: StoryStyle = 'classic',
 ): Promise<Blob> {
   const cv = document.createElement('canvas');
   cv.width = width;
@@ -267,7 +298,7 @@ export async function exportHandScenesToMp4(
         throw new Error('cancelled');
       }
       if (vErr) throw vErr;
-      renderHandFrame(ctx, width, height, sc, f / HAND_FPS);
+      renderHandFrame(ctx, width, height, sc, f / HAND_FPS, style);
       const vf = new VideoFrame(cv, { timestamp: Math.round(vOffsetUs + f * usPerFrame), duration: Math.round(usPerFrame) });
       venc.encode(vf, { keyFrame: f % (HAND_FPS * 2) === 0 });
       vf.close();
