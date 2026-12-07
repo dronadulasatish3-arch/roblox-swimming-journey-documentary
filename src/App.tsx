@@ -42,7 +42,7 @@ export default function App() {
   const [exporting, setExporting] = useState(false);
   const [quality, setQuality] = useState<1080 | 720>(1080);
   const [watch, setWatch] = useState<number | null>(null);
-  const [story, setStory] = useState<'journey' | 'hand'>('journey');
+  const [story, setStory] = useState<'journey' | 'hand'>('hand');
   const supported = webCodecsSupported();
 
   const setJob = (id: number, j: Partial<Job>) => setJobs((o) => ({ ...o, [id]: { ...(o[id] ?? idle), ...j } }));

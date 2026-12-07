@@ -386,6 +386,82 @@ export function HandStoryPlayer() {
 
   return (
     <div className="space-y-8">
+      {/* Unified AI Video Studio Assistant */}
+      <section className="rounded-2xl border border-sky-400/30 bg-gradient-to-br from-[#0a1b36] to-[#07101f] p-6">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <span className="rounded-full bg-sky-500/20 px-3 py-1 text-[11px] font-extrabold tracking-widest text-sky-300">RODBLOX VIDEOS · AI AGENT</span>
+            <h2 className="mt-2 text-2xl font-black">One AI to Create or Edit Any Video</h2>
+            <p className="mt-1 text-sm text-slate-300">
+              Type a story prompt below and click <strong>🤖 Run AI</strong> to generate a brand-new video, OR edit any scene (e.g.{' '}
+              <em>&ldquo;Change scene 2 mood to tension&rdquo;</em>, <em>&ldquo;Change scene 1 narration to &lsquo;...&rsquo;&rdquo;</em>, <em>&ldquo;Delete scene 4&rdquo;</em>).
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button onClick={() => setShowKey(!showKey)} className="rounded-lg border border-white/15 px-3 py-1.5 text-xs font-bold text-slate-300 hover:bg-white/10">
+              {aiKey ? '🔑 Gemini Key Set' : '🔑 Add Gemini API Key (Optional)'}
+            </button>
+            {scenes !== HAND_SCENES && (
+              <button onClick={resetOriginalStory} className="rounded-lg border border-white/15 px-3 py-1.5 text-xs font-bold text-slate-200 hover:bg-white/10">
+                ↺ Reset Story
+              </button>
+            )}
+          </div>
+        </div>
+
+        {showKey && (
+          <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-white/10 bg-black/30 p-3">
+            <input
+              type="password"
+              placeholder="Paste optional Gemini API key (stored only in your browser)"
+              value={aiKey}
+              onChange={(e) => setAiKey(e.target.value)}
+              className="min-w-[240px] flex-1 rounded-lg border border-white/15 bg-black/40 px-3 py-1.5 text-xs text-white focus:border-sky-400 focus:outline-none"
+            />
+            <button
+              onClick={() => {
+                localStorage.setItem('rodblox-gemini-key', aiKey.trim());
+                setShowKey(false);
+              }}
+              className="rounded-lg bg-sky-500 px-3 py-1.5 text-xs font-bold text-white"
+            >
+              Save Key
+            </button>
+          </div>
+        )}
+
+        <div className="mt-4 grid gap-3">
+          <textarea
+            rows={3}
+            placeholder='Try: "A swimmer gets caught in a rip current, stays calm, floats on his back, and is rescued by a lifeguard." OR "Change scene 2 mood to tension and visual to swept"'
+            value={aiInput}
+            onChange={(e) => setAiInput(e.target.value)}
+            className="w-full rounded-xl border border-white/15 bg-black/30 px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:border-sky-400 focus:outline-none"
+          />
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap gap-2">
+              {PRESETS.map((p) => (
+                <button
+                  key={p.title}
+                  onClick={() => setAiInput(p.prompt)}
+                  className="rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold text-slate-300 hover:bg-white/10"
+                >
+                  Preset: {p.title}
+                </button>
+              ))}
+            </div>
+            <button
+              onClick={() => void runAI()}
+              disabled={!aiInput.trim() || aiBusy || exporting}
+              className="rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 px-5 py-2.5 text-sm font-extrabold text-white shadow-lg transition hover:brightness-110 disabled:opacity-40"
+            >
+              {aiBusy ? '🤖 Thinking…' : '🤖 Run AI'}
+            </button>
+          </div>
+          {aiLog && <p className="text-xs font-semibold text-emerald-300">{aiLog}</p>}
+        </div>
+      </section>
+
       {/* Main Canvas Player */}
       <section className="overflow-hidden rounded-2xl border border-white/10 bg-black shadow-2xl shadow-sky-900/30">
         <div className="relative aspect-video w-full bg-black">
@@ -461,82 +537,6 @@ export function HandStoryPlayer() {
           </div>
           {exporting && <span className="text-xs font-semibold text-amber-300">{expLabel}</span>}
           {expErr && <span className="text-xs text-rose-300">{expErr}</span>}
-        </div>
-      </section>
-
-      {/* Unified AI Video Studio Assistant */}
-      <section className="rounded-2xl border border-sky-400/30 bg-gradient-to-br from-[#0a1b36] to-[#07101f] p-6">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <span className="rounded-full bg-sky-500/20 px-3 py-1 text-[11px] font-extrabold tracking-widest text-sky-300">RODBLOX VIDEOS · AI DIRECTOR</span>
-            <h2 className="mt-2 text-2xl font-black">One AI to Create or Edit Any Video</h2>
-            <p className="mt-1 text-sm text-slate-300">
-              Ask the AI to create a brand-new story from a prompt, OR edit any scene (e.g. <em>&ldquo;Change scene 2 mood to tension&rdquo;</em>,{' '}
-              <em>&ldquo;Change scene 1 narration to &lsquo;...&rsquo;&rdquo;</em>, <em>&ldquo;Delete scene 4&rdquo;</em>, <em>&ldquo;Add scene about lifeguard rescue&rdquo;</em>).
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <button onClick={() => setShowKey(!showKey)} className="rounded-lg border border-white/15 px-3 py-1.5 text-xs font-bold text-slate-300 hover:bg-white/10">
-              {aiKey ? '🔑 Gemini Key Set' : '🔑 Add Gemini API Key (Optional)'}
-            </button>
-            {scenes !== HAND_SCENES && (
-              <button onClick={resetOriginalStory} className="rounded-lg border border-white/15 px-3 py-1.5 text-xs font-bold text-slate-200 hover:bg-white/10">
-                ↺ Reset Story
-              </button>
-            )}
-          </div>
-        </div>
-
-        {showKey && (
-          <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-white/10 bg-black/30 p-3">
-            <input
-              type="password"
-              placeholder="Paste optional Gemini API key (stored only in your browser)"
-              value={aiKey}
-              onChange={(e) => setAiKey(e.target.value)}
-              className="min-w-[240px] flex-1 rounded-lg border border-white/15 bg-black/40 px-3 py-1.5 text-xs text-white focus:border-sky-400 focus:outline-none"
-            />
-            <button
-              onClick={() => {
-                localStorage.setItem('rodblox-gemini-key', aiKey.trim());
-                setShowKey(false);
-              }}
-              className="rounded-lg bg-sky-500 px-3 py-1.5 text-xs font-bold text-white"
-            >
-              Save Key
-            </button>
-          </div>
-        )}
-
-        <div className="mt-4 grid gap-3">
-          <textarea
-            rows={3}
-            placeholder='Try: "A swimmer gets caught in a rip current, stays calm, floats on his back, and is rescued by a lifeguard." OR "Change scene 2 mood to tension and visual to swept"'
-            value={aiInput}
-            onChange={(e) => setAiInput(e.target.value)}
-            className="w-full rounded-xl border border-white/15 bg-black/30 px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:border-sky-400 focus:outline-none"
-          />
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap gap-2">
-              {PRESETS.map((p) => (
-                <button
-                  key={p.title}
-                  onClick={() => setAiInput(p.prompt)}
-                  className="rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold text-slate-300 hover:bg-white/10"
-                >
-                  Preset: {p.title}
-                </button>
-              ))}
-            </div>
-            <button
-              onClick={() => void runAI()}
-              disabled={!aiInput.trim() || aiBusy || exporting}
-              className="rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 px-5 py-2.5 text-sm font-extrabold text-white shadow-lg transition hover:brightness-110 disabled:opacity-40"
-            >
-              {aiBusy ? '🤖 Thinking…' : '🤖 Run AI'}
-            </button>
-          </div>
-          {aiLog && <p className="text-xs font-semibold text-emerald-300">{aiLog}</p>}
         </div>
       </section>
 
